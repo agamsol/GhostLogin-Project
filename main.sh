@@ -59,6 +59,14 @@ function bulk_scan_services {
 
     scan_tool=$1
 
+    if [ $scan_tool == 0 ]; then
+
+        echo "Launching Nmap Scan . . ."
+
+        nmap -p 22 $ip_range -oG - | grep 'open'
+
+    fi
+
 }
 
 
