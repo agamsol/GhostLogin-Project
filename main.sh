@@ -3,8 +3,8 @@
 
 # ---
 # 01 User Input and Validation
-# 1.1 Ask the user for an IP range or subnet to scan.
-# 1.2 Check that the range is written correctly.
+# ✅ 1.1 Ask the user for an IP range or subnet to scan.
+# ✅ 1.2 Check that the range is written correctly.
 # --
 
 function validate_ip_range {
@@ -24,20 +24,53 @@ function validate_ip_range {
 
     valid_regex="^(${octet_regex}\.${octet_regex}\.${octet_regex}\.${octet_regex}/$cidr_regex)$"
 
-    echo "$1" | grep -E "$valid_regex" >/dev/null
+    echo "$1" | grep -Eq "$valid_regex"
 
-    return $?
+    return $? # Return the status code from grep
 }
 
-while true; do
+function decide_worker {
+    # Decide what tool is better for the task based on CIDR
+    # Params:
+    #   $1 - IP Address + CIDR (matches the validate_ip_range)
+    # Returns:
+    #     Status code of whether to use masscan or nmap
+    #     0 - Using nmap (default)
+    #     1 - Using Masscan
 
+    parsed_cidr_int=$(echo "$1" | cut -d '/' -f 2)
+
+    if [[ $parsed_cidr_int -ge 0 && $parsed_cidr_int -le 23 ]]; then
+
+        return 1  # Use Masscan
+
+    fi
+
+    return 0
+}
+
+# ---
+# 02 Scanning for SSH Services
+# 2.1 Scan the validated IP range for hosts that are running SSH.
+# 2.2 Collect and list every IP address with an active SSH service
+# --
+
+function bulk_scan_services {
+
+    scan_tool=$1
+
+}
+
+
+while true; do
+    # Ask for a valid IP and CIDR until it matches the pattern
 
     echo '''
-   ________               __     __                _
-  / ____/ /_  ____  _____/ /_   / /   ____  ____ _(_)___
- / / __/ __ \/ __ \/ ___/ __/  / /   / __ \/ __ `/ / __ \
-/ /_/ / / / / /_/ (__  ) /_   / /___/ /_/ / /_/ / / / / /
-\____/_/ /_/\____/____/\__/  /_____/\____/\__, /_/_/ /_/
+    ________               __     __                _
+   / ____/ /_  ____  _____/ /_   / /   ____  ____ _(_)___
+  / / __/ __ \/ __ \/ ___/ __/  / /   / __ \/ __ `/ / __ \
+ / /_/ / / / / /_/ (__  ) /_   / /___/ /_/ / /_/ / / / / /
+ \____/_/ /_/\____/____/\__/  /_____/\____/\__, /_/_/ /_/
                                          /____/
                 Welcome to GhostLogin!
 
@@ -55,6 +88,12 @@ while true; do
         break
     fi
 
+    echo "The entry provided is invalid, Please look at the examples..."
+    sleep 3
+    clear
+
 done
 
 echo "it worked"
+
+tool_chosen=$(decide_worker $ip_range)
