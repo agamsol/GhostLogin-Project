@@ -7,6 +7,26 @@
 # ✅ 1.2 Check that the range is written correctly.
 # --
 
+function logger {
+
+    message=$*
+
+    if [[ "$1" == "--init" ]]; then
+
+        message="Initiating logger function at ${BASH_SOURCE[0]}"
+
+    fi
+
+    mkdir -p logs
+
+    printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$message" >> logs/app.log
+    echo "$message"
+
+}
+
+logger '--init'
+
+
 function validate_ip_range {
     # Validate the given IP Address and CIDR
     # Params:
@@ -59,16 +79,32 @@ function bulk_scan_services {
 
     scan_tool=$1
 
-    if [ $scan_tool == 0 ]; then
+    if [[ $scan_tool -eq 0 ]]; then
 
-        echo "Launching Nmap Scan . . ."
+        logger "Launching Nmap Scan . . ."
 
-        nmap -p 22 $ip_range -oG - | grep 'open'
+        scan_results=$(sudo nmap -p 22 $ip_range -oG - | grep 'open' | awk '{print $2}')
+        # example output nmap:
+        #Host: 192.168.1.194 ()  Ports: 22/open/tcp//ssh///
+
+    else
+
+        logger "Launching Masscan Scan . . ."
+
+        scan_results=$(sudo masscan -p 22 --range $ip_range --wait | grep 'Discovered open' | awk '{print $6}')
+        # example output masscan:
+        #Starting msscan 1.3.2 (http://bit.ly/14GZzcT) at 2026-12-14 08:59:02 GMT
+        #Initiating SYN Stealth Scan
+        #Scanning 256 hosts [1 port/host]
+        #Discovered open port 22/tcp on 192.168.1.191
 
     fi
 
-}
+    while IFS= read -r entry; do
+            logger "Host $entry has SSH Service open."
+        done <<< "$scan_results"
 
+}
 
 while true; do
     # Ask for a valid IP and CIDR until it matches the pattern
@@ -88,7 +124,8 @@ while true; do
     - 192.168.0.0/16  - Scan a large network (192.168.0.0 - 192.168.255.255, 65,536 IPs)
     - 10.0.0.0/8      - Scan an enterprise network (10.0.0.0 - 10.255.255.255, 16.7M IPs — slow)
     '''
-    read -p 'Enter an IP range --> ' ip_range
+    # read -p 'Enter an IP range --> ' ip_range
+    ip_range='192.168.1.1/24'
 
     validate_ip_range $ip_range
 
@@ -105,3 +142,6 @@ done
 echo "it worked"
 
 tool_chosen=$(decide_worker $ip_range)
+
+echo $tool_chosenss
+bulk_scan_services $tool_chosen
