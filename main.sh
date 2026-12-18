@@ -1,6 +1,11 @@
 #!/bin/bash
 # Find and explore services exposed to the network and try accessing them
 
+github_url='https://raw.githubusercontent.com/agamsol/GhostLogin-Project/refs/heads/main'
+keyword_rockyou_url="${github_url}/rockyou.txt"
+# Future: keyword_lists_url='https://github.com/danielmiessler/SecLists/archive/master.zip'
+
+echo $keyword_rockyou_url
 # ---
 # 01 User Input and Validation
 # ✅ 1.1 Ask the user for an IP range or subnet to scan.
@@ -132,9 +137,111 @@ function bulk_scan_services {
 
 }
 
+# ---
+# 03 Credential Testing
+# 3.1 Let the tool use a built-in list of SSH credentials, or a credentials file supplied by the user.
+# 3.2 Try those credentials against the hosts you found.
+# --
+
+function get_file {
+    # Download Files to current directory
+    # Params:
+    #   $1 - Download URL
+    #   $2 - Name of output file
+    # Examples:
+    #     https://example.com/keywords.txt
+    # Returns:
+    #     Status code of whether the download completed
+    #     0 - Download success
+    #     1 - Download Failed
+
+    download_url=$1
+    output_file=$2
+
+    logger "Downloading file from '${download_url}'.\n\t\tOutput file: '${output_file}'"
+
+    wget -c "${download_url}" -o "${output_file}" -q --show-progress
+
+    return $?
+}
+
+function select_wordlist {
+
+    default_options=("RockYou (Default)" "Custom wordlist")
+
+    while true; do
+
+        counter=1
+        selected_choice=
+
+        clear
+        echo 'Select a wordlist by its corsponding number:'
+
+        for word_list in "${default_options[@]}"; do
+
+            echo -e "\t[${counter}] ${word_list}"
+            ((counter++))
+
+        done
+
+        read -rp "--> " selection
+
+        if [[ "$selection" =~ ^[1-9][0-9]*$ ]] && [[ -v default_options[selection-1] ]]; then
+
+            index=$((selection - 1))
+            selected_choice="${default_options[index]}"
+
+            echo "Valid selection: $selected_choice"
+
+            case "$selected_choice" in
+                "RockYou (Default)") echo lol;;
+                "Custom wordlist")
+
+                    while true; do
+
+                        read -p "Enter the wordlist path (or 'back' to return) --> " wordlist_path
+
+
+                        if [[ -e "$wordlist_path" && -r "$wordlist_path" ]]; then
+                            echo exists
+
+                        elif [[ "${wordlist_path,,}" == "back" ]]; then
+
+                            break
+
+                        else
+
+                            logger "File not found: '$wordlist_path'"
+                        fi
+
+                    done
+                ;;
+
+            esac
+
+        else
+
+            echo "Invalid Selection $selected_choice"
+            sleep 2
+            continue
+
+        fi
+
+    done
+
+}
+
+function attempt_connections {
+    echo xd
+}
+
 logger '--init'
 
-while true; do
+# get_file $keyword_rockyou_url "rockyou.txt"
+ls
+select_wordlist 
+
+while false; do
     # Ask for a valid IP and CIDR until it matches the pattern
 
     echo '''
@@ -167,8 +274,9 @@ while true; do
 
 done
 
-tool_chosen=$(decide_worker $ip_range)
 
-echo $tool_chosenss
-bulk_scan_services $tool_chosen
+
+#tool_chosen=$(decide_worker $ip_range)
+# echo $tool_chosenss
+# bulk_scan_services $tool_chosen
 

@@ -2,3 +2,4 @@ run.cmd
 run.ps1
 ~$*.docx
 *.log
+*.zip
