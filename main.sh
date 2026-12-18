@@ -8,24 +8,41 @@
 # --
 
 function logger {
+    # Log messages prefixed by date and print to stdout
+    # Params:
+    #   -d     - Do not print the log to stdout
+    #   --init - Initiate the logger function resetting the filenames
+    # Examples:
+    #     logger [--init] [-d] <message>
 
-    message=$*
+    local parts=()
+    local arg
+
+    for arg in "$@"; do
+        [[ "$arg" == "-d" || "$arg" == "--init" ]] && continue
+        parts+=("$arg")
+    done
+
+    message="${parts[*]}"
 
     if [[ "$1" == "--init" ]]; then
 
+        # Future: Add an option to take old latest file and rename it to the date it was created in.
+
         message="Initiating logger function at ${BASH_SOURCE[0]}"
+        > logs/latest.log
 
     fi
 
     mkdir -p logs
 
-    printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$message" >> logs/app.log
-    echo "$message"
+    printf '[%s] %b\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$message" >> logs/latest.log
+
+    if [[ "$message" != *"-d"* ]]; then
+        printf '%b\n' "$message"
+    fi
 
 }
-
-logger '--init'
-
 
 function validate_ip_range {
     # Validate the given IP Address and CIDR
@@ -62,7 +79,7 @@ function decide_worker {
 
     if [[ $parsed_cidr_int -ge 0 && $parsed_cidr_int -le 23 ]]; then
 
-        return 1  # Use Masscan
+        return 1
 
     fi
 
@@ -71,13 +88,14 @@ function decide_worker {
 
 # ---
 # 02 Scanning for SSH Services
-# 2.1 Scan the validated IP range for hosts that are running SSH.
-# 2.2 Collect and list every IP address with an active SSH service
+# ✅ 2.1 Scan the validated IP range for hosts that are running SSH.
+# ✅ 2.2 Collect and list every IP address with an active SSH service
 # --
 
 function bulk_scan_services {
 
     scan_tool=$1
+    hosts_recorded=()
 
     if [[ $scan_tool -eq 0 ]]; then
 
@@ -101,10 +119,20 @@ function bulk_scan_services {
     fi
 
     while IFS= read -r entry; do
-            logger "Host $entry has SSH Service open."
+
+            echo "Host $entry has SSH Service open."
+            hosts_recorded+=("$entry")
+
         done <<< "$scan_results"
 
+    hosts_scan_completed=$(printf "%s, " "${hosts_recorded[@]}")
+    hosts_scan_completed="${hosts_scan_completed%, }"
+
+    logger "SSH is enabled and accessible on the following hosts: ${hosts_scan_completed}" -d
+
 }
+
+logger '--init'
 
 while true; do
     # Ask for a valid IP and CIDR until it matches the pattern
@@ -139,9 +167,8 @@ while true; do
 
 done
 
-echo "it worked"
-
 tool_chosen=$(decide_worker $ip_range)
 
 echo $tool_chosenss
 bulk_scan_services $tool_chosen
+
