@@ -160,12 +160,20 @@ function get_file {
 
     logger "Downloading file from '${download_url}'.\n\t\tOutput file: '${output_file}'"
 
-    wget -c "${download_url}" -o "${output_file}" -q --show-progress
+    sudo mkdir -p "$(dirname "${output_file}")"
+    sudo wget -c "${download_url}" -O "${output_file}" -q --show-progress
 
     return $?
 }
 
 function select_wordlist {
+    # Function that displays and allows to select a wordlist
+    # Examples:
+    #     https://example.com/keywords.txt
+    # Returns:
+    #     Status code of whether the download completed
+    #     0 - Download success
+    #     1 - Download Failed
 
     default_options=("RockYou (Default)" "Custom wordlist")
 
@@ -175,7 +183,7 @@ function select_wordlist {
         selected_choice=
 
         clear
-        echo 'Select a wordlist by its corsponding number:'
+        echo 'Select a wordlist by its corresponding number: '
 
         for word_list in "${default_options[@]}"; do
 
@@ -194,7 +202,25 @@ function select_wordlist {
             echo "Valid selection: $selected_choice"
 
             case "$selected_choice" in
-                "RockYou (Default)") echo lol;;
+                "RockYou (Default)")
+
+                    if [[ -e "/usr/share/wordlists/rockyou.txt.gz" && ! -e "/usr/share/wordlists/rockyou.txt" ]]; then
+
+                        gunzip "/usr/share/wordlists/rockyou.txt.gz"
+                        wordlist_path='/usr/share/wordlists/rockyou.txt'
+
+                    elif [[ -e "/usr/share/wordlists/rockyou.txt" ]]; then
+
+                        wordlist_path='/usr/share/wordlists/rockyou.txt'
+
+                    else
+
+                        get_file "$keyword_rockyou_url" '/usr/share/wordlists/rockyou.txt'
+                        wordlist_path='/usr/share/wordlists/rockyou.txt'
+
+                    fi
+                    return 0
+                ;;
                 "Custom wordlist")
 
                     while true; do
@@ -202,16 +228,19 @@ function select_wordlist {
                         read -p "Enter the wordlist path (or 'back' to return) --> " wordlist_path
 
 
-                        if [[ -e "$wordlist_path" && -r "$wordlist_path" ]]; then
-                            echo exists
+                        if [[ "${wordlist_path,,}" == "back" ]]; then
 
-                        elif [[ "${wordlist_path,,}" == "back" ]]; then
+                            wordlist_path=
+                            return 1
 
-                            break
+                        elif [[ ! -e "$wordlist_path" && ! -r "$wordlist_path" ]]; then
+                            logger "File not found: '$wordlist_path'"
+                            continue
 
                         else
 
-                            logger "File not found: '$wordlist_path'"
+                            return 0
+
                         fi
 
                     done
@@ -219,9 +248,13 @@ function select_wordlist {
 
             esac
 
+        elif [[ "${selection,,}" == "" ]]; then
+
+            return 1
+
         else
 
-            echo "Invalid Selection $selected_choice"
+            echo "Error: Invalid Selection $selected_choice"
             sleep 2
             continue
 
@@ -235,11 +268,10 @@ function attempt_connections {
     echo xd
 }
 
+sudo -v
 logger '--init'
-
-# get_file $keyword_rockyou_url "rockyou.txt"
 ls
-select_wordlist 
+select_wordlist
 
 while false; do
     # Ask for a valid IP and CIDR until it matches the pattern
