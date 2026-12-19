@@ -1,5 +1,14 @@
 #!/bin/bash
-# Find and explore services exposed to the network and try accessing them
+# ============================================================
+# GhostLogin — Network Research
+# Description: GHOSTLOGIN finds the hosts that expose SSH, tests the credentials it was given, and runs one verification command on every machine it reaches, without a single interactive session.
+# Student:   Agam Solomon (s17)
+# Class:     TMagen7736001
+# Program:   NX201 — Network Research
+# Lecturer:  Michael Kliot
+# Github: https://github.com/agamsol/GhostLogin-Project
+# ============================================================
+
 
 github_url='https://raw.githubusercontent.com/agamsol/GhostLogin-Project/refs/heads/main'
 keyword_rockyou_url="${github_url}/rockyou.txt.gz"
@@ -29,6 +38,7 @@ function logger {
 
     local parts=()
     local arg
+    local no_stdout=false
 
     for arg in "$@"; do
         [[ "$arg" == "-d" ]] && { no_stdout=true; continue; }
@@ -81,6 +91,12 @@ function validate_ip_range {
 
 function decide_worker {
     # Decide what tool is better for the task based on CIDR
+    # [Creativity] Adaptive scanner selection:
+    # Large ranges (/0–/23, 512+ hosts) use masscan for raw speed;
+    # smaller ranges use nmap for more reliable, detailed results.
+    # The /23 cutoff is where sweep speed starts to outweigh nmap's detail.
+    #
+    # Decide what tool is better for the task based on CIDR
     # Params:
     #   $1 - IP Address + CIDR (matches the validate_ip_range)
     # Returns:
@@ -115,25 +131,25 @@ function bulk_scan_services {
         logger "Launching Nmap Scan . . ."
 
         scan_results=$(sudo nmap -p 22 $ip_range -oG - | grep 'open' | awk '{print $2}')
-        # example output nmap:
-        #Host: 192.168.1.194 ()  Ports: 22/open/tcp//ssh///
 
     else
 
         logger "Launching Masscan Scan . . ."
 
-        scan_results=$(sudo masscan -p 22 --range $ip_range --wait | grep 'Discovered open' | awk '{print $6}')
-        # example output masscan:
-        #Starting msscan 1.3.2 (http://bit.ly/14GZzcT) at 2026-12-14 08:59:02 GMT
-        #Initiating SYN Stealth Scan
-        #Scanning 256 hosts [1 port/host]
-        #Discovered open port 22/tcp on 192.168.1.191
+        scan_results=$(sudo masscan -p 22 --range $ip_range --wait 0 | grep 'Discovered open' | awk '{print $6}')
 
     fi
 
     >hosts.txt
 
+    if [[ -z "$scan_results" ]]; then
+        logger "No hosts with SSH service were found in ${ip_range}."
+        return 1
+    fi
+
     while IFS= read -r entry; do
+
+        [[ -z "$entry" ]] && continue   # skip any blank line defensively
 
         echo "Host $entry has SSH Service open."
         hosts_recorded+=("$entry")
@@ -151,8 +167,8 @@ function bulk_scan_services {
 
 # ---
 # 03 Credential Testing
-# 3.1 Let the tool use a built-in list of SSH credentials, or a credentials file supplied by the user.
-# 3.2 Try those credentials against the hosts you found.
+# ✅ 3.1 Let the tool use a built-in list of SSH credentials, or a credentials file supplied by the user.
+# ✅ 3.2 Try those credentials against the hosts you found.
 # --
 
 function get_file {
@@ -244,7 +260,7 @@ function select_wordlist {
                             wordlist_path=
                             return 1
 
-                        elif [[ ! -e "$wordlist_path" && ! -r "$wordlist_path" ]]; then
+                        elif [[ ! -r "$wordlist_path" ]]; then
                             logger "File not found: '$wordlist_path'"
                             continue
 
@@ -293,7 +309,7 @@ function start_attack {
     # Params:
     #   $1 - Wordlist file path
     # Returns:
-    #     File output 'ssh-hits.txt' including the ssh user & password
+    #     File output 'creds.txt' including the ssh user & password
 
     wordlist_path=$1
 
@@ -355,14 +371,16 @@ function execute_remote {
 
     echo -e """
 -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-$ghostlogin_ascii_art
-            Online Hosts: $(cat "$ssh_hits_file" | wc -l)
+            Credential Pairs: $(cat "$ssh_hits_file" | wc -l)
             Most repeated username: $most_repeated_username
             Most repeated password: $most_repeated_password
+
+            Processed hosts and credentials are at $ssh_hits_file
 -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
 """
 
-    logger "Attack finished on $(cat "$ssh_hits_file" | wc -l) hosts.\n\t\tMost repeated username: $most_repeated_username\n\t\tMost repeated password: $most_repeated_password" -d
+    logger "Attack finished on $(cat "$ssh_hits_file" | wc -l) hosts.\n\t\tMost repeated username: $most_repeated_username\n\t\tMost repeated password: $most_repeated_password\n\n\t\tProcessed hosts and credentials are at $ssh_hits_file" -d
 
     echo "Press any key to continue..."
     read -s -n 1
@@ -384,9 +402,18 @@ while true; do
     - 192.168.1.0/24  - Scan a standard local network (192.168.1.0 - 192.168.1.255, 256 IPs)
     - 192.168.0.0/16  - Scan a large network (192.168.0.0 - 192.168.255.255, 65,536 IPs)
     - 10.0.0.0/8      - Scan an enterprise network (10.0.0.0 - 10.255.255.255, 16.7M IPs — slow)
+
+    Type 'exit' to close GhostLogin . . .
     """
     read -p 'Enter an IP range --> ' ip_range
     # ip_range='192.168.1.1/24'
+
+    if [[ "${ip_range,,}" == "exit" ]]; then
+
+        echo "Goodbye!"
+        exit
+
+    fi
 
     validate_ip_range $ip_range
 
@@ -394,12 +421,16 @@ while true; do
         echo "The entry provided is invalid, Please look at the examples..."
         sleep 3
         clear
+        continue
     fi
 
-    tool_chosen=$(decide_worker $ip_range)
-    bulk_scan_services $tool_chosen
-    select_wordlist
-    start_attack "$wordlist_path"
-    execute_remote "creds.txt"
+    decide_worker "$ip_range"; tool_chosen=$?
+
+    # Only continue to credential testing if SSH hosts were actually found.
+    if bulk_scan_services $tool_chosen; then
+        select_wordlist
+        start_attack "$wordlist_path"
+        execute_remote "creds.txt"
+    fi
 
 done
